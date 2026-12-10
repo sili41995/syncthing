@@ -497,6 +497,9 @@ angular.module('syncthing.core')
             var data = arg.data;
             $scope.model[data.folder] = data.summary;
             recalcLocalStateTotal();
+            // A remote index update (e.g. a new or withdrawn proposal)
+            // results in a folder summary; refresh the proposals too.
+            refreshProposalsSoon(data.folder);
         });
 
         $scope.$on(Events.FOLDER_COMPLETION, function (event, arg) {
@@ -3238,6 +3241,19 @@ angular.module('syncthing.core')
             });
             showModal('#localChanged');
         };
+
+        var proposalRefreshers = {};
+        function refreshProposalsSoon(folder) {
+            if (!$scope.folders[folder] || $scope.folders[folder].type !== 'sendonly') {
+                return;
+            }
+            if (!proposalRefreshers[folder]) {
+                proposalRefreshers[folder] = debounce(function () {
+                    refreshProposals(folder);
+                }, 1000);
+            }
+            proposalRefreshers[folder]();
+        }
 
         function refreshProposals(folder) {
             if (!$scope.folders[folder] || $scope.folders[folder].type !== 'sendonly') {
