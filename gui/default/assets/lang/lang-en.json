@@ -204,6 +204,7 @@
     "Global Discovery Servers": "Global Discovery Servers",
     "Global State": "Global State",
     "Help": "Help",
+    "Hide this notification until a new proposal arrives. The proposals stay available under the folder.": "Hide this notification until a new proposal arrives. The proposals stay available under the folder.",
     "Hint: only deny-rules detected while the default is deny. Consider adding \"permit any\" as last rule.": "Hint: only deny-rules detected while the default is deny. Consider adding \"permit any\" as last rule.",
     "Home page": "Home page",
     "However, your current settings indicate you might not want it enabled. We have disabled automatic crash reporting for you.": "However, your current settings indicate you might not want it enabled. We have disabled automatic crash reporting for you.",
@@ -236,6 +237,7 @@
     "Last Month": "Last Month",
     "Last Scan": "Last Scan",
     "Last seen": "Last seen",
+    "Later": "Later",
     "Latest Change": "Latest Change",
     "Learn more": "Learn more",
     "Learn more at {%url%}": "Learn more at {{url}}",
@@ -359,6 +361,7 @@
     "Reused": "Reused",
     "Revert": "Revert",
     "Revert Local Changes": "Revert Local Changes",
+    "Review": "Review",
     "Save": "Save",
     "Saving changes": "Saving changes",
     "Scan Time Remaining": "Scan Time Remaining",
@@ -577,5 +580,6 @@
     "unknown device": "unknown device",
     "{%device%} wants to share folder \"{%folder%}\".": "{{device}} wants to share folder \"{{folder}}\".",
     "{%device%} wants to share folder \"{%folderlabel%}\" ({%folder%}).": "{{device}} wants to share folder \"{{folderlabel}}\" ({{folder}}).",
+    "{%devices%} proposed {%count%} change(s) in folder \"{%folder%}\". Nothing changes here until you accept them.": "{{devices}} proposed {{count}} change(s) in folder \"{{folder}}\". Nothing changes here until you accept them.",
     "{%reintroducer%} might reintroduce this device.": "{{reintroducer}} might reintroduce this device."
 }

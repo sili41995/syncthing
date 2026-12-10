@@ -103,6 +103,7 @@ angular.module('syncthing.core')
         $scope.localChanged = {};
         $scope.proposals = {};
         $scope.proposalCount = {};
+        $scope.proposalSummary = {};
         $scope.scanProgress = {};
         $scope.themes = [];
         $scope.globalChangeEvents = {};
@@ -3264,8 +3265,66 @@ angular.module('syncthing.core')
                 if ($scope.proposals.folder === folder) {
                     $scope.proposals.list = data.proposals;
                 }
+                var devices = {};
+                var keys = [];
+                var latest;
+                data.proposals.forEach(function (p) {
+                    devices[$scope.friendlyNameFromID(p.device)] = true;
+                    keys.push(p.device + '/' + p.name + '/' + p.modified);
+                    var t = new Date(p.modified);
+                    if (!latest || t > latest) {
+                        latest = t;
+                    }
+                });
+                keys.sort();
+                $scope.proposalSummary[folder] = {
+                    count: data.proposals.length,
+                    devices: Object.keys(devices).sort().join(', '),
+                    latest: latest,
+                    keys: keys,
+                };
             }).error($scope.emitHTTPError);
         }
+
+        // The banner about proposals of a folder can be put off until a
+        // proposal arrives that was not there when it was put off.
+        function dismissedProposals() {
+            try {
+                return JSON.parse(window.localStorage.getItem('syncthing.dismissedProposals') || '{}');
+            } catch (e) {
+                return {};
+            }
+        }
+
+        $scope.proposalBannerFolders = function () {
+            var dismissed = dismissedProposals();
+            return $scope.folderList().filter(function (folder) {
+                var s = $scope.proposalSummary[folder.id];
+                if (folder.type !== 'sendonly' || !s || s.count === 0) {
+                    return false;
+                }
+                var seen = dismissed[folder.id] || [];
+                return s.keys.some(function (k) {
+                    return seen.indexOf(k) < 0;
+                });
+            });
+        };
+
+        $scope.dismissProposalBanner = function (folder) {
+            var dismissed = dismissedProposals();
+            dismissed[folder] = $scope.proposalSummary[folder].keys;
+            window.localStorage.setItem('syncthing.dismissedProposals', JSON.stringify(dismissed));
+        };
+
+        $scope.totalProposals = function () {
+            var n = 0;
+            for (var folder in $scope.proposalSummary) {
+                if ($scope.folders[folder] && $scope.folders[folder].type === 'sendonly') {
+                    n += $scope.proposalSummary[folder].count;
+                }
+            }
+            return n;
+        };
 
         $scope.showProposals = function (folder) {
             $scope.proposals = {folder: folder, list: []};

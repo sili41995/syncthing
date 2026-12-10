@@ -202,6 +202,7 @@
     "Global Discovery Servers": "Серверы глобального обнаружения",
     "Global State": "Глобальное состояние",
     "Help": "Помощь",
+    "Hide this notification until a new proposal arrives. The proposals stay available under the folder.": "Скрыть это уведомление до появления нового предложения. Предложения останутся доступны в панели папки.",
     "Hint: only deny-rules detected while the default is deny. Consider adding \"permit any\" as last rule.": "Подсказка: обнаруживаются только запрещающие правила, тогда как по умолчанию они отклоняются. Рассмотрите возможность добавления «разрешить любое» в качестве последнего правила.",
     "Home page": "Сайт",
     "However, your current settings indicate you might not want it enabled. We have disabled automatic crash reporting for you.": "Ваши настройки указывают что вы не хотите, чтобы эта функция была включена. Мы отключили отправку отчетов о сбоях.",
@@ -234,6 +235,7 @@
     "Last Month": "Последний месяц",
     "Last Scan": "Последнее сканирование",
     "Last seen": "Был доступен",
+    "Later": "Позже",
     "Latest Change": "Последнее изменение",
     "Learn more": "Узнать больше",
     "Learn more at {%url%}": "Узнать больше на сайте {{url}}",
@@ -356,6 +358,7 @@
     "Reused": "Повторно использовано",
     "Revert": "Обратить",
     "Revert Local Changes": "Отменить изменения на этом компьютере",
+    "Review": "Просмотреть",
     "Save": "Сохранить",
     "Saving changes": "Изменения сохраняются",
     "Scan Time Remaining": "Оставшееся время сканирования",
@@ -573,5 +576,6 @@
     "unknown device": "неизвестное устройство",
     "{%device%} wants to share folder \"{%folder%}\".": "{{device}} хочет поделиться папкой «{{folder}}».",
     "{%device%} wants to share folder \"{%folderlabel%}\" ({%folder%}).": "{{device}} хочет поделиться папкой «{{folderlabel}}» ({{folder}}).",
+    "{%devices%} proposed {%count%} change(s) in folder \"{%folder%}\". Nothing changes here until you accept them.": "{{devices}} предлагает изменения в папке «{{folder}}»: {{count}} шт. Здесь ничего не изменится, пока вы их не примете.",
     "{%reintroducer%} might reintroduce this device.": "{{reintroducer}} может повторно рекомендовать это устройство."
 }
