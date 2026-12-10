@@ -31,6 +31,7 @@ const (
 	FlagLocalGlobal        FlagLocal = 1 << 4 // 16: This is the global file version
 	FlagLocalNeeded        FlagLocal = 1 << 5 // 32: We need this file
 	FlagLocalRemoteInvalid FlagLocal = 1 << 6 // 64: The remote marked this as invalid
+	FlagLocalProposed      FlagLocal = 1 << 7 // 128: Receive only change that the user proposes to send to the cluster
 
 	// Flags that should result in the Invalid bit on outgoing updates (or had it on ingoing ones)
 	LocalInvalidFlags = FlagLocalUnsupported | FlagLocalIgnored | FlagLocalMustRescan | FlagLocalReceiveOnly | FlagLocalRemoteInvalid
@@ -40,7 +41,7 @@ const (
 	// disk.
 	LocalConflictFlags = FlagLocalUnsupported | FlagLocalIgnored | FlagLocalReceiveOnly
 
-	LocalAllFlags = FlagLocalUnsupported | FlagLocalIgnored | FlagLocalMustRescan | FlagLocalReceiveOnly | FlagLocalGlobal | FlagLocalNeeded | FlagLocalRemoteInvalid
+	LocalAllFlags = FlagLocalUnsupported | FlagLocalIgnored | FlagLocalMustRescan | FlagLocalReceiveOnly | FlagLocalGlobal | FlagLocalNeeded | FlagLocalRemoteInvalid | FlagLocalProposed
 )
 
 // localFlagBitNames maps flag values to characters which can be used to
@@ -53,6 +54,7 @@ var localFlagBitNames = map[FlagLocal]string{
 	FlagLocalGlobal:        "G",
 	FlagLocalNeeded:        "n",
 	FlagLocalRemoteInvalid: "v",
+	FlagLocalProposed:      "p",
 }
 
 func (f FlagLocal) IsInvalid() bool {
@@ -369,6 +371,12 @@ func (f FileInfo) MustRescan() bool {
 
 func (f FileInfo) IsReceiveOnlyChanged() bool {
 	return f.LocalFlags&FlagLocalReceiveOnly != 0
+}
+
+// IsProposed returns true for a receive only change that the local user has
+// proposed to send to the other devices (see ProposalVersion).
+func (f FileInfo) IsProposed() bool {
+	return f.LocalFlags&FlagLocalProposed != 0 && f.IsReceiveOnlyChanged()
 }
 
 func (f FileInfo) IsDirectory() bool {

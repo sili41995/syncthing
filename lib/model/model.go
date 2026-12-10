@@ -109,6 +109,9 @@ type Model interface {
 	NeedFolderFiles(folder string, page, perpage int) ([]protocol.FileInfo, []protocol.FileInfo, []protocol.FileInfo, error)
 	RemoteNeedFolderFiles(folder string, device protocol.DeviceID, page, perpage int) ([]protocol.FileInfo, error)
 	LocalChangedFolderFiles(folder string, page, perpage int) ([]protocol.FileInfo, error)
+	ProposeLocalChanges(folder string, names []string, propose bool) error
+	RemoteProposals(folder string) ([]RemoteProposal, error)
+	AcceptRemoteProposal(ctx context.Context, folder string, device protocol.DeviceID, name string) error
 	FolderProgressBytesCompleted(folder string) int64
 
 	CurrentFolderFile(folder string, file string) (protocol.FileInfo, bool, error)
@@ -1120,6 +1123,112 @@ func (m *model) LocalChangedFolderFiles(folder string, page, perpage int) ([]pro
 	}
 
 	return files, nil
+}
+
+// ErrProposalsUnsupported is returned for proposal operations on a folder
+// of the wrong type.
+var ErrProposalsUnsupported = errors.New("operation not supported for this folder type")
+
+// ProposeLocalChanges marks (or unmarks) locally changed items in a receive
+// only folder as proposed to the other devices.
+func (m *model) ProposeLocalChanges(folder string, names []string, propose bool) error {
+	m.mut.RLock()
+	runner, ok := m.folderRunners.Get(folder)
+	m.mut.RUnlock()
+	if !ok {
+		return ErrFolderMissing
+	}
+	rf, ok := runner.(*receiveOnlyFolder)
+	if !ok {
+		return ErrProposalsUnsupported
+	}
+	return rf.Propose(names, propose)
+}
+
+// RemoteProposal is a change proposed by a remote device for an item in
+// one of our send only folders.
+type RemoteProposal struct {
+	Device   protocol.DeviceID     `json:"device"`
+	Name     string                `json:"name"`
+	Type     protocol.FileInfoType `json:"-"`
+	TypeName string                `json:"type"`
+	Size     int64                 `json:"size"`
+	Modified time.Time             `json:"modified"`
+	Deleted  bool                  `json:"deleted"`
+}
+
+// RemoteProposals lists the changes remote devices have proposed for a
+// send only folder, leaving out those that we already have.
+func (m *model) RemoteProposals(folder string) ([]RemoteProposal, error) {
+	m.mut.RLock()
+	cfg, ok := m.folderCfgs[folder]
+	m.mut.RUnlock()
+	if !ok {
+		return nil, ErrFolderMissing
+	}
+	if cfg.Type != config.FolderTypeSendOnly {
+		return nil, nil
+	}
+
+	var res []RemoteProposal
+	it, errFn := m.sdb.AllRemoteProposals(folder)
+	for p := range it {
+		if !cfg.SharedWith(p.Device) {
+			continue
+		}
+		// Skip proposals that match what we have already, e.g. right
+		// after accepting one, until the remote side catches up.
+		have, ok, err := m.sdb.GetDeviceFile(folder, protocol.LocalDeviceID, p.Name)
+		if err != nil {
+			return nil, err
+		}
+		if p.Deleted && (!ok || have.IsDeleted()) {
+			continue
+		}
+		if ok && !p.Deleted && !have.IsDeleted() && have.Type == p.Type {
+			if p.Type == protocol.FileInfoTypeDirectory {
+				continue
+			}
+			if prop, pok, err := m.sdb.GetDeviceFile(folder, p.Device, p.Name); err != nil {
+				return nil, err
+			} else if pok && have.BlocksEqual(prop) {
+				continue
+			}
+		}
+		res = append(res, RemoteProposal{
+			Device:   p.Device,
+			Name:     p.Name,
+			Type:     p.Type,
+			TypeName: p.Type.String(),
+			Size:     p.Size,
+			Modified: p.ModTime(),
+			Deleted:  p.Deleted,
+		})
+	}
+	if err := errFn(); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// AcceptRemoteProposal applies the change proposed by the given device to
+// the item in our send only folder and announces it as our own.
+func (m *model) AcceptRemoteProposal(ctx context.Context, folder string, device protocol.DeviceID, name string) error {
+	m.mut.RLock()
+	runner, ok := m.folderRunners.Get(folder)
+	cfg, cfgOk := m.folderCfgs[folder]
+	m.mut.RUnlock()
+	if !ok || !cfgOk {
+		return ErrFolderMissing
+	}
+	sf, ok := runner.(*sendOnlyFolder)
+	if !ok {
+		return ErrProposalsUnsupported
+	}
+	if !cfg.SharedWith(device) {
+		return fmt.Errorf("folder is not shared with device %s", device.Short())
+	}
+	return sf.AcceptProposal(ctx, device, name)
 }
 
 type pager struct {

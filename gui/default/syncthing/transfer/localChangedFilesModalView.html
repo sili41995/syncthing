@@ -1,7 +1,8 @@
 <modal id="localChanged" status="{{localChangedType === 'receiveencrypted' ? 'warning' : 'info'}}" icon="fas fa-exclamation-circle" heading="{{localChangedHeading(localChangedType)}}" large="yes" closeable="yes">
   <div class="modal-body" ng-switch="localChangedType">
-    <p ng-switch-when="receiveonly" translate>
-      The following items were changed locally.
+    <p ng-switch-when="receiveonly">
+      <span translate>The following items were changed locally.</span>
+      <span translate>A proposed item is offered to the devices that share this folder as "Send Only"; they decide whether to accept it.</span>
     </p>
     <p ng-switch-when="receiveencrypted">
       <span translate>The following unexpected items were found.</span>
@@ -12,11 +13,21 @@
         <tr>
           <th translate>Path</th>
           <th translate>Size</th>
+          <th ng-if="localChangedType === 'receiveonly'"></th>
         </tr>
       </thead>
       <tr dir-paginate="file in localChanged.files | itemsPerPage: localChanged.perpage" current-page="localChanged.page" total-items="model[localChangedFolder].receiveOnlyTotalItems" pagination-id="localChanged">
         <td class="word-break-all">{{file.name}}</td>
         <td><span ng-hide="file.type == 'DIRECTORY'">{{file.size | binary}}B</span></td>
+        <td ng-if="localChangedType === 'receiveonly'" class="text-right" style="white-space: nowrap">
+          <button type="button" class="btn btn-primary btn-xs" ng-if="!file.proposed" ng-click="proposeLocalChanged(file, true)" ng-disabled="file._busy">
+            <span class="fas fa-share"></span>&nbsp;<span translate>Propose</span>
+          </button>
+          <span ng-if="file.proposed" class="text-success"><span class="fas fa-check"></span>&nbsp;<span translate>Proposed</span>&nbsp;</span>
+          <button type="button" class="btn btn-default btn-xs" ng-if="file.proposed" ng-click="proposeLocalChanged(file, false)" ng-disabled="file._busy">
+            <span translate>Withdraw</span>
+          </button>
+        </td>
       </tr>
     </table>
     <dir-pagination-controls on-page-change="refreshLocalChanged(newPageNumber, localChanged.perpage)" pagination-id="localChanged"></dir-pagination-controls>

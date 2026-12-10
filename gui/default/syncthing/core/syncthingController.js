@@ -101,6 +101,8 @@ angular.module('syncthing.core')
         $scope.neededFolder = '';
         $scope.failed = {};
         $scope.localChanged = {};
+        $scope.proposals = {};
+        $scope.proposalCount = {};
         $scope.scanProgress = {};
         $scope.themes = [];
         $scope.globalChangeEvents = {};
@@ -548,6 +550,7 @@ angular.module('syncthing.core')
                         recalcLocalStateTotal();
                         console.log("refreshFolder", folder, data);
                     }).error($scope.emitHTTPError);
+                    refreshProposals(folder);
                 }, 1000);
             }
             debouncedFuncs[key]();
@@ -3234,6 +3237,54 @@ angular.module('syncthing.core')
                 $scope.localChangedType = undefined;
             });
             showModal('#localChanged');
+        };
+
+        function refreshProposals(folder) {
+            if (!$scope.folders[folder] || $scope.folders[folder].type !== 'sendonly') {
+                return;
+            }
+            $http.get(urlbase + '/db/proposals?folder=' + encodeURIComponent(folder)).success(function (data) {
+                $scope.proposalCount[folder] = data.proposals.length;
+                if ($scope.proposals.folder === folder) {
+                    $scope.proposals.list = data.proposals;
+                }
+            }).error($scope.emitHTTPError);
+        }
+
+        $scope.showProposals = function (folder) {
+            $scope.proposals = {folder: folder, list: []};
+            refreshProposals(folder);
+            $('#proposals').one('hidden.bs.modal', function () {
+                $scope.proposals = {};
+            });
+            showModal('#proposals');
+        };
+
+        $scope.acceptProposal = function (p) {
+            var folder = $scope.proposals.folder;
+            p._busy = true;
+            $scope.proposals.error = undefined;
+            var url = urlbase + '/db/acceptproposal?folder=' + encodeURIComponent(folder);
+            url += '&device=' + encodeURIComponent(p.device);
+            url += '&file=' + encodeURIComponent(p.name);
+            $http.post(url).success(function () {
+                refreshProposals(folder);
+            }).error(function (err) {
+                p._busy = false;
+                $scope.proposals.error = p.name + ': ' + err;
+            });
+        };
+
+        $scope.proposeLocalChanged = function (file, propose) {
+            file._busy = true;
+            var url = urlbase + '/db/propose?folder=' + encodeURIComponent($scope.localChangedFolder);
+            $http.post(url, {files: [file.name], propose: propose}).success(function () {
+                file.proposed = propose;
+                file._busy = false;
+            }).error(function (err) {
+                file._busy = false;
+                $scope.emitHTTPError(err);
+            });
         };
 
         $scope.hasReceiveOnlyChanged = function (folderCfg) {

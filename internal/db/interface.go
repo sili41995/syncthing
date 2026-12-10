@@ -72,6 +72,9 @@ type DB interface {
 	AllLocalFilesWithBlocksHash(folder string, h []byte) (iter.Seq[FileMetadata], func() error)
 	AllNeededGlobalFiles(folder string, device protocol.DeviceID, order config.PullOrder, limit, offset int) (iter.Seq[protocol.FileInfo], func() error)
 	AllLocalBlocksWithHash(folder string, hash []byte) (iter.Seq[BlockMapEntry], func() error)
+	// AllRemoteProposals returns the receive only changes that remote
+	// devices have proposed to us (see protocol.ProposalVersion).
+	AllRemoteProposals(folder string) (iter.Seq[RemoteFileMetadata], func() error)
 
 	// Block index management
 	DropBlockIndex(folder string) error
@@ -138,6 +141,13 @@ type FileMetadata struct {
 	LocalFlags protocol.FlagLocal
 	Type       protocol.FileInfoType
 	Deleted    bool
+}
+
+// RemoteFileMetadata is FileMetadata for a file announced by a remote
+// device.
+type RemoteFileMetadata struct {
+	FileMetadata
+	Device protocol.DeviceID
 }
 
 func (f *FileMetadata) ModTime() time.Time {

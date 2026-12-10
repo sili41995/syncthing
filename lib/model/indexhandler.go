@@ -483,6 +483,11 @@ func prepareFileInfoForIndex(f protocol.FileInfo) protocol.FileInfo {
 	// globally best version, invalid or not.
 	if f.IsReceiveOnlyChanged() {
 		f.Version = protocol.Vector{}
+		if f.IsProposed() {
+			// Equivalent to the empty vector, but tells devices that
+			// understand it that the user proposes this change.
+			f.Version = protocol.ProposalVersion()
+		}
 	}
 	// The trailer with the encrypted fileinfo is device local, announce the size without it to remotes.
 	f.Size -= int64(f.EncryptionTrailerSize)

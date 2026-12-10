@@ -68,6 +68,11 @@ func (m metricsDB) AllLocalFilesWithBlocksHash(folder string, h []byte) (iter.Se
 	return m.DB.AllLocalFilesWithBlocksHash(folder, h)
 }
 
+func (m metricsDB) AllRemoteProposals(folder string) (iter.Seq[RemoteFileMetadata], func() error) {
+	defer m.account(folder, "AllRemoteProposals")()
+	return m.DB.AllRemoteProposals(folder)
+}
+
 func (m metricsDB) AllGlobalFiles(folder string) (iter.Seq[FileMetadata], func() error) {
 	defer m.account(folder, "AllGlobalFiles")()
 	return m.DB.AllGlobalFiles(folder)
