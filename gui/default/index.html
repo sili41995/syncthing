@@ -15,7 +15,7 @@
   <link rel="shortcut icon" href="assets/img/favicon-default.png" ng-href="assets/img/favicon-{{syncthingStatus()}}.png" type="image/x-icon"/>
   <link rel="mask-icon" href="assets/img/safari-pinned-tab.svg" color="#0882c8"/>
 
-  <title ng-bind="thisDeviceName() + ' | Syncthing'"></title>
+  <title ng-bind="(totalProposals() > 0 ? '(' + totalProposals() + ') ' : '') + thisDeviceName() + ' | Syncthing'"></title>
   <link href="vendor/bootstrap/css/bootstrap.css" rel="stylesheet"/>
   <link href="vendor/daterangepicker/daterangepicker.css" rel="stylesheet"/>
   <link href="assets/font/raleway.css" rel="stylesheet"/>
@@ -224,6 +224,40 @@
                   </button>
                   <button type="button" class="btn btn-sm btn-default" ng-click="dismissPendingDevice(deviceID)" tooltip data-original-title="{{'Do not add it to the ignore list, so this notification will reappear if the device connects again.' | translate}}">
                     <span class="far fa-clock"></span>&nbsp;<span translate>Dismiss</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel: Proposed Changes -->
+        <div ng-repeat="folder in proposalBannerFolders() track by folder.id" class="row">
+          <div class="col-md-12">
+            <div class="panel panel-info">
+              <div class="panel-heading">
+                <h3 class="panel-title">
+                  <div class="panel-icon">
+                    <span class="fas fa-share"></span>
+                  </div>
+                  <span translate>Proposed Changes</span>
+                  <span class="pull-right">{{ proposalSummary[folder.id].latest | date:"yyyy-MM-dd HH:mm:ss" }}</span>
+                </h3>
+              </div>
+              <div class="panel-body">
+                <p>
+                  <span translate translate-value-devices="{{ proposalSummary[folder.id].devices }}" translate-value-count="{{ proposalSummary[folder.id].count }}" translate-value-folder="{{ folderLabel(folder.id) }}">
+                    {%devices%} proposed {%count%} change(s) in folder "{%folder%}". Nothing changes here until you accept them.
+                  </span>
+                </p>
+              </div>
+              <div class="panel-footer clearfix">
+                <div class="pull-right">
+                  <button type="button" class="btn btn-sm btn-primary" ng-click="showProposals(folder.id)">
+                    <span class="fas fa-eye"></span>&nbsp;<span translate>Review</span>
+                  </button>
+                  <button type="button" class="btn btn-sm btn-default" ng-click="dismissProposalBanner(folder.id)" tooltip data-original-title="{{'Hide this notification until a new proposal arrives. The proposals stay available under the folder.' | translate}}">
+                    <span class="far fa-clock"></span>&nbsp;<span translate>Later</span>
                   </button>
                 </div>
               </div>
