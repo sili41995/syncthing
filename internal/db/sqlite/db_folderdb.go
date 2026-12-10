@@ -233,6 +233,17 @@ func (s *DB) AllLocalFilesWithBlocksHash(folder string, h []byte) (iter.Seq[db.F
 	return fdb.AllLocalFilesWithBlocksHash(h)
 }
 
+func (s *DB) AllRemoteProposals(folder string) (iter.Seq[db.RemoteFileMetadata], func() error) {
+	fdb, err := s.getFolderDB(folder, false)
+	if errors.Is(err, errNoSuchFolder) {
+		return func(yield func(db.RemoteFileMetadata) bool) {}, func() error { return nil }
+	}
+	if err != nil {
+		return func(yield func(db.RemoteFileMetadata) bool) {}, func() error { return err }
+	}
+	return fdb.AllRemoteProposals()
+}
+
 func (s *DB) AllNeededGlobalFiles(folder string, device protocol.DeviceID, order config.PullOrder, limit, offset int) (iter.Seq[protocol.FileInfo], func() error) {
 	fdb, err := s.getFolderDB(folder, false)
 	if errors.Is(err, errNoSuchFolder) {

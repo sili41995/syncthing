@@ -178,6 +178,46 @@ func (f *receiveOnlyFolder) revert(ctx context.Context) error {
 	return nil
 }
 
+// Propose marks (propose == true) or unmarks the given locally changed
+// items as proposed to the other devices. A proposed item is announced with
+// a marker version (see protocol.ProposalVersion) so that send only devices
+// can offer their user to accept it. Items that are not locally changed are
+// skipped. Changing the item again locally withdraws the proposal, as the
+// scanner creates a fresh entry without the flag.
+func (f *receiveOnlyFolder) Propose(names []string, propose bool) error {
+	return f.doInSync(func(ctx context.Context) error {
+		return f.propose(ctx, names, propose)
+	})
+}
+
+func (f *receiveOnlyFolder) propose(ctx context.Context, names []string, propose bool) error {
+	batch := NewFileInfoBatch(func(files []protocol.FileInfo) error {
+		// Only the flag changes, nothing on disk; no change events.
+		return f.updateLocals(files)
+	})
+
+	for _, name := range names {
+		fi, ok, err := f.db.GetDeviceFile(f.folderID, protocol.LocalDeviceID, name)
+		if err != nil {
+			return err
+		}
+		if !ok || !fi.IsReceiveOnlyChanged() || fi.IsProposed() == propose {
+			continue
+		}
+		if propose {
+			fi.LocalFlags |= protocol.FlagLocalProposed
+		} else {
+			fi.LocalFlags &^= protocol.FlagLocalProposed
+		}
+		f.sl.InfoContext(ctx, "Changed proposal state of locally changed item", slogutil.FilePath(name), "proposed", propose)
+		batch.Append(fi)
+		if err := batch.FlushIfFull(); err != nil {
+			return err
+		}
+	}
+	return batch.Flush()
+}
+
 // deleteQueue handles deletes by delegating to a handler and queuing
 // directories for last.
 type deleteQueue struct {

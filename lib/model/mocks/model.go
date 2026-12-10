@@ -17,6 +17,20 @@ import (
 )
 
 type Model struct {
+	AcceptRemoteProposalStub        func(context.Context, string, protocol.DeviceID, string) error
+	acceptRemoteProposalMutex       sync.RWMutex
+	acceptRemoteProposalArgsForCall []struct {
+		arg1 context.Context
+		arg2 string
+		arg3 protocol.DeviceID
+		arg4 string
+	}
+	acceptRemoteProposalReturns struct {
+		result1 error
+	}
+	acceptRemoteProposalReturnsOnCall map[int]struct {
+		result1 error
+	}
 	AddConnectionStub        func(protocol.Connection, protocol.Hello)
 	addConnectionMutex       sync.RWMutex
 	addConnectionArgsForCall []struct {
@@ -100,15 +114,15 @@ type Model struct {
 	connectedToReturnsOnCall map[int]struct {
 		result1 bool
 	}
-	ConnectionStatsStub        func() map[string]interface{}
+	ConnectionStatsStub        func() map[string]any
 	connectionStatsMutex       sync.RWMutex
 	connectionStatsArgsForCall []struct {
 	}
 	connectionStatsReturns struct {
-		result1 map[string]interface{}
+		result1 map[string]any
 	}
 	connectionStatsReturnsOnCall map[int]struct {
-		result1 map[string]interface{}
+		result1 map[string]any
 	}
 	CurrentFolderFileStub        func(string, string) (protocol.FileInfo, bool, error)
 	currentFolderFileMutex       sync.RWMutex
@@ -461,6 +475,19 @@ type Model struct {
 		result1 map[string]db.PendingFolder
 		result2 error
 	}
+	ProposeLocalChangesStub        func(string, []string, bool) error
+	proposeLocalChangesMutex       sync.RWMutex
+	proposeLocalChangesArgsForCall []struct {
+		arg1 string
+		arg2 []string
+		arg3 bool
+	}
+	proposeLocalChangesReturns struct {
+		result1 error
+	}
+	proposeLocalChangesReturnsOnCall map[int]struct {
+		result1 error
+	}
 	ReceiveOnlySizeStub        func(string) (db.Counts, error)
 	receiveOnlySizeMutex       sync.RWMutex
 	receiveOnlySizeArgsForCall []struct {
@@ -488,6 +515,19 @@ type Model struct {
 	}
 	remoteNeedFolderFilesReturnsOnCall map[int]struct {
 		result1 []protocol.FileInfo
+		result2 error
+	}
+	RemoteProposalsStub        func(string) ([]model.RemoteProposal, error)
+	remoteProposalsMutex       sync.RWMutex
+	remoteProposalsArgsForCall []struct {
+		arg1 string
+	}
+	remoteProposalsReturns struct {
+		result1 []model.RemoteProposal
+		result2 error
+	}
+	remoteProposalsReturnsOnCall map[int]struct {
+		result1 []model.RemoteProposal
 		result2 error
 	}
 	RemoteSequencesStub        func(string) (map[protocol.DeviceID]int64, error)
@@ -673,6 +713,70 @@ type Model struct {
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
+}
+
+func (fake *Model) AcceptRemoteProposal(arg1 context.Context, arg2 string, arg3 protocol.DeviceID, arg4 string) error {
+	fake.acceptRemoteProposalMutex.Lock()
+	ret, specificReturn := fake.acceptRemoteProposalReturnsOnCall[len(fake.acceptRemoteProposalArgsForCall)]
+	fake.acceptRemoteProposalArgsForCall = append(fake.acceptRemoteProposalArgsForCall, struct {
+		arg1 context.Context
+		arg2 string
+		arg3 protocol.DeviceID
+		arg4 string
+	}{arg1, arg2, arg3, arg4})
+	stub := fake.AcceptRemoteProposalStub
+	fakeReturns := fake.acceptRemoteProposalReturns
+	fake.recordInvocation("AcceptRemoteProposal", []interface{}{arg1, arg2, arg3, arg4})
+	fake.acceptRemoteProposalMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3, arg4)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *Model) AcceptRemoteProposalCallCount() int {
+	fake.acceptRemoteProposalMutex.RLock()
+	defer fake.acceptRemoteProposalMutex.RUnlock()
+	return len(fake.acceptRemoteProposalArgsForCall)
+}
+
+func (fake *Model) AcceptRemoteProposalCalls(stub func(context.Context, string, protocol.DeviceID, string) error) {
+	fake.acceptRemoteProposalMutex.Lock()
+	defer fake.acceptRemoteProposalMutex.Unlock()
+	fake.AcceptRemoteProposalStub = stub
+}
+
+func (fake *Model) AcceptRemoteProposalArgsForCall(i int) (context.Context, string, protocol.DeviceID, string) {
+	fake.acceptRemoteProposalMutex.RLock()
+	defer fake.acceptRemoteProposalMutex.RUnlock()
+	argsForCall := fake.acceptRemoteProposalArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
+}
+
+func (fake *Model) AcceptRemoteProposalReturns(result1 error) {
+	fake.acceptRemoteProposalMutex.Lock()
+	defer fake.acceptRemoteProposalMutex.Unlock()
+	fake.AcceptRemoteProposalStub = nil
+	fake.acceptRemoteProposalReturns = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *Model) AcceptRemoteProposalReturnsOnCall(i int, result1 error) {
+	fake.acceptRemoteProposalMutex.Lock()
+	defer fake.acceptRemoteProposalMutex.Unlock()
+	fake.AcceptRemoteProposalStub = nil
+	if fake.acceptRemoteProposalReturnsOnCall == nil {
+		fake.acceptRemoteProposalReturnsOnCall = make(map[int]struct {
+			result1 error
+		})
+	}
+	fake.acceptRemoteProposalReturnsOnCall[i] = struct {
+		result1 error
+	}{result1}
 }
 
 func (fake *Model) AddConnection(arg1 protocol.Connection, arg2 protocol.Hello) {
@@ -1092,7 +1196,7 @@ func (fake *Model) ConnectedToReturnsOnCall(i int, result1 bool) {
 	}{result1}
 }
 
-func (fake *Model) ConnectionStats() map[string]interface{} {
+func (fake *Model) ConnectionStats() map[string]any {
 	fake.connectionStatsMutex.Lock()
 	ret, specificReturn := fake.connectionStatsReturnsOnCall[len(fake.connectionStatsArgsForCall)]
 	fake.connectionStatsArgsForCall = append(fake.connectionStatsArgsForCall, struct {
@@ -1116,32 +1220,32 @@ func (fake *Model) ConnectionStatsCallCount() int {
 	return len(fake.connectionStatsArgsForCall)
 }
 
-func (fake *Model) ConnectionStatsCalls(stub func() map[string]interface{}) {
+func (fake *Model) ConnectionStatsCalls(stub func() map[string]any) {
 	fake.connectionStatsMutex.Lock()
 	defer fake.connectionStatsMutex.Unlock()
 	fake.ConnectionStatsStub = stub
 }
 
-func (fake *Model) ConnectionStatsReturns(result1 map[string]interface{}) {
+func (fake *Model) ConnectionStatsReturns(result1 map[string]any) {
 	fake.connectionStatsMutex.Lock()
 	defer fake.connectionStatsMutex.Unlock()
 	fake.ConnectionStatsStub = nil
 	fake.connectionStatsReturns = struct {
-		result1 map[string]interface{}
+		result1 map[string]any
 	}{result1}
 }
 
-func (fake *Model) ConnectionStatsReturnsOnCall(i int, result1 map[string]interface{}) {
+func (fake *Model) ConnectionStatsReturnsOnCall(i int, result1 map[string]any) {
 	fake.connectionStatsMutex.Lock()
 	defer fake.connectionStatsMutex.Unlock()
 	fake.ConnectionStatsStub = nil
 	if fake.connectionStatsReturnsOnCall == nil {
 		fake.connectionStatsReturnsOnCall = make(map[int]struct {
-			result1 map[string]interface{}
+			result1 map[string]any
 		})
 	}
 	fake.connectionStatsReturnsOnCall[i] = struct {
-		result1 map[string]interface{}
+		result1 map[string]any
 	}{result1}
 }
 
@@ -2803,6 +2907,74 @@ func (fake *Model) PendingFoldersReturnsOnCall(i int, result1 map[string]db.Pend
 	}{result1, result2}
 }
 
+func (fake *Model) ProposeLocalChanges(arg1 string, arg2 []string, arg3 bool) error {
+	var arg2Copy []string
+	if arg2 != nil {
+		arg2Copy = make([]string, len(arg2))
+		copy(arg2Copy, arg2)
+	}
+	fake.proposeLocalChangesMutex.Lock()
+	ret, specificReturn := fake.proposeLocalChangesReturnsOnCall[len(fake.proposeLocalChangesArgsForCall)]
+	fake.proposeLocalChangesArgsForCall = append(fake.proposeLocalChangesArgsForCall, struct {
+		arg1 string
+		arg2 []string
+		arg3 bool
+	}{arg1, arg2Copy, arg3})
+	stub := fake.ProposeLocalChangesStub
+	fakeReturns := fake.proposeLocalChangesReturns
+	fake.recordInvocation("ProposeLocalChanges", []interface{}{arg1, arg2Copy, arg3})
+	fake.proposeLocalChangesMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *Model) ProposeLocalChangesCallCount() int {
+	fake.proposeLocalChangesMutex.RLock()
+	defer fake.proposeLocalChangesMutex.RUnlock()
+	return len(fake.proposeLocalChangesArgsForCall)
+}
+
+func (fake *Model) ProposeLocalChangesCalls(stub func(string, []string, bool) error) {
+	fake.proposeLocalChangesMutex.Lock()
+	defer fake.proposeLocalChangesMutex.Unlock()
+	fake.ProposeLocalChangesStub = stub
+}
+
+func (fake *Model) ProposeLocalChangesArgsForCall(i int) (string, []string, bool) {
+	fake.proposeLocalChangesMutex.RLock()
+	defer fake.proposeLocalChangesMutex.RUnlock()
+	argsForCall := fake.proposeLocalChangesArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+}
+
+func (fake *Model) ProposeLocalChangesReturns(result1 error) {
+	fake.proposeLocalChangesMutex.Lock()
+	defer fake.proposeLocalChangesMutex.Unlock()
+	fake.ProposeLocalChangesStub = nil
+	fake.proposeLocalChangesReturns = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *Model) ProposeLocalChangesReturnsOnCall(i int, result1 error) {
+	fake.proposeLocalChangesMutex.Lock()
+	defer fake.proposeLocalChangesMutex.Unlock()
+	fake.ProposeLocalChangesStub = nil
+	if fake.proposeLocalChangesReturnsOnCall == nil {
+		fake.proposeLocalChangesReturnsOnCall = make(map[int]struct {
+			result1 error
+		})
+	}
+	fake.proposeLocalChangesReturnsOnCall[i] = struct {
+		result1 error
+	}{result1}
+}
+
 func (fake *Model) ReceiveOnlySize(arg1 string) (db.Counts, error) {
 	fake.receiveOnlySizeMutex.Lock()
 	ret, specificReturn := fake.receiveOnlySizeReturnsOnCall[len(fake.receiveOnlySizeArgsForCall)]
@@ -2930,6 +3102,70 @@ func (fake *Model) RemoteNeedFolderFilesReturnsOnCall(i int, result1 []protocol.
 	}
 	fake.remoteNeedFolderFilesReturnsOnCall[i] = struct {
 		result1 []protocol.FileInfo
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *Model) RemoteProposals(arg1 string) ([]model.RemoteProposal, error) {
+	fake.remoteProposalsMutex.Lock()
+	ret, specificReturn := fake.remoteProposalsReturnsOnCall[len(fake.remoteProposalsArgsForCall)]
+	fake.remoteProposalsArgsForCall = append(fake.remoteProposalsArgsForCall, struct {
+		arg1 string
+	}{arg1})
+	stub := fake.RemoteProposalsStub
+	fakeReturns := fake.remoteProposalsReturns
+	fake.recordInvocation("RemoteProposals", []interface{}{arg1})
+	fake.remoteProposalsMutex.Unlock()
+	if stub != nil {
+		return stub(arg1)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *Model) RemoteProposalsCallCount() int {
+	fake.remoteProposalsMutex.RLock()
+	defer fake.remoteProposalsMutex.RUnlock()
+	return len(fake.remoteProposalsArgsForCall)
+}
+
+func (fake *Model) RemoteProposalsCalls(stub func(string) ([]model.RemoteProposal, error)) {
+	fake.remoteProposalsMutex.Lock()
+	defer fake.remoteProposalsMutex.Unlock()
+	fake.RemoteProposalsStub = stub
+}
+
+func (fake *Model) RemoteProposalsArgsForCall(i int) string {
+	fake.remoteProposalsMutex.RLock()
+	defer fake.remoteProposalsMutex.RUnlock()
+	argsForCall := fake.remoteProposalsArgsForCall[i]
+	return argsForCall.arg1
+}
+
+func (fake *Model) RemoteProposalsReturns(result1 []model.RemoteProposal, result2 error) {
+	fake.remoteProposalsMutex.Lock()
+	defer fake.remoteProposalsMutex.Unlock()
+	fake.RemoteProposalsStub = nil
+	fake.remoteProposalsReturns = struct {
+		result1 []model.RemoteProposal
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *Model) RemoteProposalsReturnsOnCall(i int, result1 []model.RemoteProposal, result2 error) {
+	fake.remoteProposalsMutex.Lock()
+	defer fake.remoteProposalsMutex.Unlock()
+	fake.RemoteProposalsStub = nil
+	if fake.remoteProposalsReturnsOnCall == nil {
+		fake.remoteProposalsReturnsOnCall = make(map[int]struct {
+			result1 []model.RemoteProposal
+			result2 error
+		})
+	}
+	fake.remoteProposalsReturnsOnCall[i] = struct {
+		result1 []model.RemoteProposal
 		result2 error
 	}{result1, result2}
 }

@@ -258,6 +258,7 @@ func (s *service) Serve(ctx context.Context) error {
 	restMux.HandlerFunc(http.MethodGet, "/rest/db/need", s.getDBNeed)                         // folder [perpage] [page]
 	restMux.HandlerFunc(http.MethodGet, "/rest/db/remoteneed", s.getDBRemoteNeed)             // device folder [perpage] [page]
 	restMux.HandlerFunc(http.MethodGet, "/rest/db/localchanged", s.getDBLocalChanged)         // folder [perpage] [page]
+	restMux.HandlerFunc(http.MethodGet, "/rest/db/proposals", s.getDBProposals)               // folder
 	restMux.HandlerFunc(http.MethodGet, "/rest/db/status", s.getDBStatus)                     // folder
 	restMux.HandlerFunc(http.MethodGet, "/rest/db/browse", s.getDBBrowse)                     // folder [prefix] [dirsonly] [levels]
 	restMux.HandlerFunc(http.MethodGet, "/rest/folder/versions", s.getFolderVersions)         // folder
@@ -290,6 +291,8 @@ func (s *service) Serve(ctx context.Context) error {
 	restMux.HandlerFunc(http.MethodPost, "/rest/db/ignores", s.postDBIgnores)                    // folder
 	restMux.HandlerFunc(http.MethodPost, "/rest/db/override", s.postDBOverride)                  // folder
 	restMux.HandlerFunc(http.MethodPost, "/rest/db/revert", s.postDBRevert)                      // folder
+	restMux.HandlerFunc(http.MethodPost, "/rest/db/propose", s.postDBPropose)                    // folder <body>
+	restMux.HandlerFunc(http.MethodPost, "/rest/db/acceptproposal", s.postDBAcceptProposal)      // folder device file
 	restMux.HandlerFunc(http.MethodPost, "/rest/db/scan", s.postDBScan)                          // folder [sub...] [delay]
 	restMux.HandlerFunc(http.MethodPost, "/rest/folder/versions", s.postFolderVersionsRestore)   // folder <body>
 	restMux.HandlerFunc(http.MethodPost, "/rest/system/error", s.postSystemError)                // <body>
@@ -813,6 +816,56 @@ func (s *service) postDBRevert(_ http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
 	folder := qs.Get("folder")
 	go s.model.Revert(folder)
+}
+
+// postDBPropose marks locally changed items of a receive only folder as
+// proposed to the other devices, or withdraws the proposal. Body:
+// {"files": ["name", ...], "propose": true|false}
+func (s *service) postDBPropose(w http.ResponseWriter, r *http.Request) {
+	folder := r.URL.Query().Get("folder")
+	var data struct {
+		Files   []string `json:"files"`
+		Propose bool     `json:"propose"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.model.ProposeLocalChanges(folder, data.Files, data.Propose); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+}
+
+// getDBProposals lists the changes remote devices proposed for a send only
+// folder.
+func (s *service) getDBProposals(w http.ResponseWriter, r *http.Request) {
+	folder := r.URL.Query().Get("folder")
+	props, err := s.model.RemoteProposals(folder)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	if props == nil {
+		props = []model.RemoteProposal{}
+	}
+	sendJSON(w, map[string]any{"proposals": props})
+}
+
+// postDBAcceptProposal applies a change proposed by a remote device to a
+// send only folder. It returns when the item has been downloaded and put
+// in place.
+func (s *service) postDBAcceptProposal(w http.ResponseWriter, r *http.Request) {
+	qs := r.URL.Query()
+	device, err := protocol.DeviceIDFromString(qs.Get("device"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.model.AcceptRemoteProposal(r.Context(), qs.Get("folder"), device, qs.Get("file")); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 }
 
 func getPagingParams(qs url.Values) (int, int) {
@@ -1795,6 +1848,7 @@ func fileIntfJSONMap(f protocol.FileInfo) map[string]any {
 		"sequence":           f.SequenceNo(),
 		"version":            jsonVersionVector(f.FileVersion()),
 		"localFlags":         f.FileLocalFlags(),
+		"proposed":           f.IsProposed(),
 		"platform":           f.PlatformData(),
 		"blocksHash":         f.FileBlocksHash(),
 		"previousBlocksHash": f.PreviousBlocksHash,

@@ -101,6 +101,41 @@ func (s *folderDB) AllLocalFilesWithBlocksHash(h []byte) (iter.Seq[db.FileMetada
 	`).Queryx(h))
 }
 
+func (s *folderDB) AllRemoteProposals() (iter.Seq[db.RemoteFileMetadata], func() error) {
+	type row struct {
+		db.FileMetadata
+		DeviceID string `db:"device_id"`
+	}
+	marker := protocol.ProposalVersion()
+	it, errFn := iterStructs[row](s.stmt(`
+		SELECT f.sequence, n.name, f.type, f.modified as modnanos, f.size, f.deleted, f.local_flags as localflags, d.device_id FROM files f
+		INNER JOIN file_names n ON f.name_idx = n.idx
+		INNER JOIN file_versions v ON f.version_idx = v.idx
+		INNER JOIN devices d ON f.device_idx = d.idx
+		WHERE f.device_idx != {{.LocalDeviceIdx}} AND f.local_flags & {{.FlagLocalRemoteInvalid}} != 0 AND v.version = ?
+		ORDER BY n.name, d.device_id
+	`).Queryx(marker.String()))
+	var convErr error
+	seq := func(yield func(db.RemoteFileMetadata) bool) {
+		for r := range it {
+			dev, err := protocol.DeviceIDFromString(r.DeviceID)
+			if err != nil {
+				convErr = wrap(err)
+				return
+			}
+			if !yield(db.RemoteFileMetadata{FileMetadata: r.FileMetadata, Device: dev}) {
+				return
+			}
+		}
+	}
+	return seq, func() error {
+		if err := errFn(); err != nil {
+			return err
+		}
+		return convErr
+	}
+}
+
 func (s *folderDB) AllLocalBlocksWithHash(hash []byte) (iter.Seq[db.BlockMapEntry], func() error) {
 	// We involve the files table in this select because deletion of blocks
 	// & blocklists is deferred (garbage collected) while the files list is
