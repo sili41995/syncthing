@@ -862,7 +862,10 @@ func (s *service) postDBAcceptProposal(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := s.model.AcceptRemoteProposal(r.Context(), qs.Get("folder"), device, qs.Get("file")); err != nil {
+	// Not cancelled when the browser goes away (e.g. a page reload): the
+	// download continues and the result shows up in the proposals list.
+	ctx := context.WithoutCancel(r.Context())
+	if err := s.model.AcceptRemoteProposal(ctx, qs.Get("folder"), device, qs.Get("file")); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

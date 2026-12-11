@@ -463,6 +463,7 @@
     "The following unexpected items were found.": "The following unexpected items were found.",
     "The interval must be a positive number of seconds.": "The interval must be a positive number of seconds.",
     "The interval, in seconds, for running cleanup in the versions directory. Zero to disable periodic cleaning.": "The interval, in seconds, for running cleanup in the versions directory. Zero to disable periodic cleaning.",
+    "The item is downloaded from the proposing device, which can take several minutes over a slow connection. You can close this dialog, the download continues.": "The item is downloaded from the proposing device, which can take several minutes over a slow connection. You can close this dialog, the download continues.",
     "The maximum age must be a number and cannot be blank.": "The maximum age must be a number and cannot be blank.",
     "The maximum size must be a non-negative number and cannot be blank.": "The maximum size must be a non-negative number and cannot be blank.",
     "The maximum time to keep a version (in days, set to 0 to keep versions forever).": "The maximum time to keep a version (in days, set to 0 to keep versions forever).",

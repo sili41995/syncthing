@@ -3256,11 +3256,14 @@ angular.module('syncthing.core')
             proposalRefreshers[folder]();
         }
 
-        function refreshProposals(folder) {
+        function refreshProposals(folder, done) {
             if (!$scope.folders[folder] || $scope.folders[folder].type !== 'sendonly') {
                 return;
             }
             $http.get(urlbase + '/db/proposals?folder=' + encodeURIComponent(folder)).success(function (data) {
+                if (done) {
+                    done();
+                }
                 $scope.proposalCount[folder] = data.proposals.length;
                 if ($scope.proposals.folder === folder) {
                     $scope.proposals.list = data.proposals;
@@ -3328,26 +3331,63 @@ angular.module('syncthing.core')
 
         $scope.showProposals = function (folder) {
             $scope.proposals = {folder: folder, list: []};
-            refreshProposals(folder);
+            refreshProposals(folder, function () {
+                $timeout(pollAcceptProgress, 2000);
+            });
             $('#proposals').one('hidden.bs.modal', function () {
                 $scope.proposals = {};
             });
             showModal('#proposals');
         };
 
+        // Accepts started from this page that have not answered yet, by
+        // device/name. The server also reports accepts in progress (see
+        // p.accepting), so the state survives closing the dialog or
+        // reloading the page.
+        var acceptPending = {};
+
+        $scope.isAccepting = function (p) {
+            return p.accepting || acceptPending[p.device + '/' + p.name];
+        };
+
+        $scope.anyAccepting = function () {
+            return ($scope.proposals.list || []).some($scope.isAccepting);
+        };
+
+        // While the dialog shows an accept in progress, poll for progress.
+        function pollAcceptProgress() {
+            if (!$scope.proposals.folder || !$scope.anyAccepting()) {
+                return;
+            }
+            refreshProposals($scope.proposals.folder);
+            $timeout(pollAcceptProgress, 2000);
+        }
+
         $scope.acceptProposal = function (p) {
             var folder = $scope.proposals.folder;
-            p._busy = true;
+            var key = p.device + '/' + p.name;
+            if ($scope.isAccepting(p)) {
+                return;
+            }
+            acceptPending[key] = true;
             $scope.proposals.error = undefined;
             var url = urlbase + '/db/acceptproposal?folder=' + encodeURIComponent(folder);
             url += '&device=' + encodeURIComponent(p.device);
             url += '&file=' + encodeURIComponent(p.name);
             $http.post(url).success(function () {
+                delete acceptPending[key];
+                if ($scope.proposals.folder === folder) {
+                    $scope.proposals.error = undefined;
+                }
                 refreshProposals(folder);
             }).error(function (err) {
-                p._busy = false;
-                $scope.proposals.error = p.name + ': ' + err;
+                delete acceptPending[key];
+                if ($scope.proposals.folder === folder) {
+                    $scope.proposals.error = p.name + ': ' + err;
+                }
+                refreshProposals(folder);
             });
+            $timeout(pollAcceptProgress, 2000);
         };
 
         $scope.proposeLocalChanged = function (file, propose) {

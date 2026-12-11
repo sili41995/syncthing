@@ -11,9 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/syncthing/syncthing/internal/itererr"
 	"github.com/syncthing/syncthing/internal/slogutil"
+	"github.com/syncthing/syncthing/lib/build"
 	"github.com/syncthing/syncthing/lib/config"
 	"github.com/syncthing/syncthing/lib/events"
 	"github.com/syncthing/syncthing/lib/fs"
@@ -33,6 +37,9 @@ type sendOnlyFolder struct {
 	// Used only to archive the previous version of an item that is
 	// replaced by accepting a remote proposal.
 	proposalVersioner versioner.Versioner
+
+	acceptMut sync.Mutex
+	accepting map[string]*proposalJob // proposalKey -> job
 }
 
 func newSendOnlyFolder(model *model, ignores *ignore.Matcher, cfg config.FolderConfiguration, ver versioner.Versioner, evLogger events.Logger, ioLimiter *semaphore.Semaphore) service {
@@ -147,13 +154,54 @@ func (f *sendOnlyFolder) override(ctx context.Context) error {
 	return batch.Flush()
 }
 
-var errNoSuchProposal = errors.New("no such proposal (it was withdrawn or changed)")
+var (
+	errNoSuchProposal        = errors.New("no such proposal (it was withdrawn or changed)")
+	errProposalBeingAccepted = errors.New("this proposal is already being accepted, please wait")
+	proposalDownloadWorkers  = 8
+	proposalRenameAttempts   = 10
+	proposalRenameRetryPause = 500 * time.Millisecond
+	proposalBackupPrefix     = proposalTempPrefix() + "orig~"
+	proposalLockCheckPrefix  = proposalTempPrefix() + "check~"
+)
+
+// proposalTempPrefix returns the platform's prefix for temporary files,
+// which the scanner ignores.
+func proposalTempPrefix() string {
+	if build.IsWindows {
+		return fs.WindowsTempPrefix
+	}
+	return fs.UnixTempPrefix
+}
+
+// proposalJob tracks an accept in progress.
+type proposalJob struct {
+	total int64
+	done  atomic.Int64
+}
+
+func proposalKey(device protocol.DeviceID, name string) string {
+	return device.String() + "/" + name
+}
+
+// AcceptProgress returns how far an accept of the given proposal has come,
+// or ok == false when it is not being accepted.
+func (f *sendOnlyFolder) AcceptProgress(device protocol.DeviceID, name string) (done, total int64, ok bool) {
+	f.acceptMut.Lock()
+	defer f.acceptMut.Unlock()
+	job, ok := f.accepting[proposalKey(device, name)]
+	if !ok {
+		return 0, 0, false
+	}
+	return job.done.Load(), job.total, true
+}
 
 // AcceptProposal makes the change that the given remote device proposed
 // for the given item (see protocol.ProposalVersion) our own: the proposed
 // content is downloaded from that device and put in place, the previous
 // version is archived when versioning is enabled, and a scan announces the
 // result to the cluster as a regular change of ours.
+//
+// If anything goes wrong the item on disk is left as it was.
 func (f *sendOnlyFolder) AcceptProposal(ctx context.Context, device protocol.DeviceID, name string) error {
 	prop, err := f.getProposal(device, name)
 	if err != nil {
@@ -164,38 +212,64 @@ func (f *sendOnlyFolder) AcceptProposal(ctx context.Context, device protocol.Dev
 	if f.ignores.Match(name).IsIgnored() {
 		return fmt.Errorf("%s: item is ignored locally", name)
 	}
-
-	var tempName string
-	switch {
-	case prop.IsDeleted(), prop.IsDirectory():
-		// Nothing to download
-	case prop.Type == protocol.FileInfoTypeFile:
-		// Download outside of the folder loop, this may take a while.
-		tempName, err = f.downloadProposal(ctx, device, prop)
-		if err != nil {
-			return err
-		}
-	default:
+	if !prop.IsDeleted() && !prop.IsDirectory() && prop.Type != protocol.FileInfoTypeFile {
 		return fmt.Errorf("%s: accepting proposals of this item type is not supported", name)
 	}
 
+	// Only one accept per item at a time; they would share the temporary
+	// file.
+	key := proposalKey(device, name)
+	job := &proposalJob{total: prop.Size}
+	f.acceptMut.Lock()
+	if _, busy := f.accepting[key]; busy {
+		f.acceptMut.Unlock()
+		return errProposalBeingAccepted
+	}
+	if f.accepting == nil {
+		f.accepting = make(map[string]*proposalJob)
+	}
+	f.accepting[key] = job
+	f.acceptMut.Unlock()
+	defer func() {
+		f.acceptMut.Lock()
+		delete(f.accepting, key)
+		f.acceptMut.Unlock()
+	}()
+
+	var tempName string
+	if !prop.IsDeleted() && prop.Type == protocol.FileInfoTypeFile {
+		// Download outside of the folder loop, this may take a while.
+		tempName, err = f.downloadProposal(ctx, device, prop, job)
+		if err != nil {
+			return err
+		}
+		defer f.mtimefs.Remove(tempName) // no-op if it was moved into place
+	}
+
+	var applyErr error
 	err = f.doInSync(func(ctx context.Context) error {
 		// Make sure the proposal did not change while downloading.
 		cur, err := f.getProposal(device, name)
 		if err != nil {
-			return err
+			applyErr = err
+			return nil
 		}
 		if cur.Type != prop.Type || cur.Deleted != prop.Deleted || !cur.BlocksEqual(prop) {
-			return errNoSuchProposal
+			applyErr = errNoSuchProposal
+			return nil
 		}
+		// Failing to apply is reported to the user, it is not an error
+		// state of the folder.
 		if err := f.applyProposal(prop, tempName); err != nil {
-			return err
+			applyErr = fmt.Errorf("%s: %w", name, err)
+			f.sl.WarnContext(ctx, "Failed to accept proposed change", slogutil.FilePath(name), "device", device.Short(), slogutil.Error(err))
+			return nil
 		}
 		f.sl.InfoContext(ctx, "Accepted proposed change", slogutil.FilePath(name), "device", device.Short())
 		return f.scanSubdirs(ctx, []string{name})
 	})
-	if tempName != "" {
-		_ = f.mtimefs.Remove(tempName) // no-op if it was renamed into place
+	if applyErr != nil {
+		return applyErr
 	}
 	return err
 }
@@ -217,7 +291,9 @@ func (f *sendOnlyFolder) getProposal(device protocol.DeviceID, name string) (pro
 
 // downloadProposal fetches the proposed file from the proposing device
 // into a temporary file next to the final location and returns its name.
-func (f *sendOnlyFolder) downloadProposal(ctx context.Context, device protocol.DeviceID, prop protocol.FileInfo) (string, error) {
+// Several blocks are requested at once, as latency (e.g. over a relay)
+// otherwise dominates.
+func (f *sendOnlyFolder) downloadProposal(ctx context.Context, device protocol.DeviceID, prop protocol.FileInfo, job *proposalJob) (string, error) {
 	if dir := filepath.Dir(prop.Name); dir != "." {
 		if err := f.mtimefs.MkdirAll(dir, 0o777); err != nil {
 			return "", fmt.Errorf("creating parent directory: %w", err)
@@ -236,27 +312,74 @@ func (f *sendOnlyFolder) downloadProposal(ctx context.Context, device protocol.D
 		}
 	}()
 
+	type blockJob struct {
+		idx   int
+		block protocol.BlockInfo
+	}
+	jobs := make(chan blockJob)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		wg       sync.WaitGroup
+		errMut   sync.Mutex
+		firstErr error
+	)
+	setErr := func(err error) {
+		errMut.Lock()
+		if firstErr == nil {
+			firstErr = err
+			cancel()
+		}
+		errMut.Unlock()
+	}
+	for range proposalDownloadWorkers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for bj := range jobs {
+				data, err := f.model.RequestGlobal(ctx, device, f.folderID, prop.Name, bj.idx, bj.block.Offset, bj.block.Size, bj.block.Hash, false)
+				if err != nil {
+					setErr(fmt.Errorf("requesting block %d from %s: %w", bj.idx, device.Short(), err))
+					continue
+				}
+				if !scanner.Validate(data, bj.block.Hash) {
+					setErr(fmt.Errorf("block %d from %s has the wrong hash (the file changed on the remote side?)", bj.idx, device.Short()))
+					continue
+				}
+				if _, err := fd.WriteAt(data, bj.block.Offset); err != nil {
+					setErr(fmt.Errorf("writing temporary file: %w", err))
+					continue
+				}
+				job.done.Add(int64(bj.block.Size))
+			}
+		}()
+	}
+
 	var offset int64
+feed:
 	for i, block := range prop.Blocks {
 		block.Offset = offset
 		offset += int64(block.Size)
 		if block.IsEmpty() {
 			// All zeroes; the Truncate below takes care of it.
+			job.done.Add(int64(block.Size))
 			continue
 		}
-		if err := ctx.Err(); err != nil {
-			return "", err
+		select {
+		case jobs <- blockJob{idx: i, block: block}:
+		case <-ctx.Done():
+			break feed
 		}
-		data, err := f.model.RequestGlobal(ctx, device, f.folderID, prop.Name, i, block.Offset, block.Size, block.Hash, false)
-		if err != nil {
-			return "", fmt.Errorf("requesting block %d from %s: %w", i, device.Short(), err)
-		}
-		if !scanner.Validate(data, block.Hash) {
-			return "", fmt.Errorf("block %d from %s has the wrong hash (the file changed on the remote side?)", i, device.Short())
-		}
-		if _, err := fd.WriteAt(data, block.Offset); err != nil {
-			return "", fmt.Errorf("writing temporary file: %w", err)
-		}
+	}
+	close(jobs)
+	wg.Wait()
+
+	if firstErr != nil {
+		return "", firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
 	if err := fd.Truncate(prop.Size); err != nil {
 		return "", fmt.Errorf("writing temporary file: %w", err)
@@ -271,7 +394,7 @@ func (f *sendOnlyFolder) downloadProposal(ctx context.Context, device protocol.D
 }
 
 // applyProposal puts the proposed state on disk. tempName holds the
-// downloaded content for files.
+// downloaded content for files. On failure the item is left as it was.
 func (f *sendOnlyFolder) applyProposal(prop protocol.FileInfo, tempName string) error {
 	name := prop.Name
 	stat, statErr := f.mtimefs.Lstat(name)
@@ -290,10 +413,16 @@ func (f *sendOnlyFolder) applyProposal(prop protocol.FileInfo, tempName string) 
 			// separate items.
 			return f.mtimefs.Remove(name)
 		}
+		if err := f.checkNotInUse(name); err != nil {
+			return err
+		}
 		return f.archiveOrRemove(name)
 
 	case prop.IsDirectory():
 		if exists && !stat.IsDir() {
+			if err := f.checkNotInUse(name); err != nil {
+				return err
+			}
 			if err := f.archiveOrRemove(name); err != nil {
 				return err
 			}
@@ -301,24 +430,114 @@ func (f *sendOnlyFolder) applyProposal(prop protocol.FileInfo, tempName string) 
 		return f.mtimefs.MkdirAll(name, 0o777)
 
 	default:
-		if exists {
-			if stat.IsDir() {
-				return fmt.Errorf("%s: a directory is in the way", name)
-			}
-			if err := f.archiveOrRemove(name); err != nil {
-				return err
-			}
+		if exists && stat.IsDir() {
+			return errors.New("a directory is in the way")
 		}
 		if !f.IgnorePerms && !prop.NoPermissions {
 			if err := f.mtimefs.Chmod(tempName, fs.FileMode(prop.Permissions&0o777)); err != nil {
 				return fmt.Errorf("setting permissions: %w", err)
 			}
 		}
-		if err := f.mtimefs.Rename(tempName, name); err != nil {
+		if exists {
+			if err := f.replaceFile(name, tempName); err != nil {
+				return err
+			}
+		} else if err := f.renameWithRetry(tempName, name); err != nil {
 			return fmt.Errorf("moving file into place: %w", err)
 		}
 		return f.mtimefs.Chtimes(name, prop.ModTime(), prop.ModTime())
 	}
+}
+
+// replaceFile replaces the existing file name with tempName, archiving the
+// old one when versioning is enabled. Either the replacement happens or
+// the old file stays where it was.
+func (f *sendOnlyFolder) replaceFile(name, tempName string) error {
+	if f.proposalVersioner == nil {
+		// Move the old file aside (fails if it is in use), move the new
+		// one in, and put the old one back if that fails.
+		backup := fs.TempNameWithPrefix(name, proposalBackupPrefix)
+		if err := f.mtimefs.Rename(name, backup); err != nil {
+			return errInUse(err)
+		}
+		if err := f.renameWithRetry(tempName, name); err != nil {
+			if rerr := f.renameWithRetry(backup, name); rerr != nil {
+				return fmt.Errorf("moving file into place: %w; the previous version could not be restored and is at %s: %v", err, backup, rerr)
+			}
+			return fmt.Errorf("moving file into place: %w", err)
+		}
+		_ = f.mtimefs.Remove(backup)
+		return nil
+	}
+
+	if err := f.checkNotInUse(name); err != nil {
+		return err
+	}
+	if err := f.proposalVersioner.Archive(name); err != nil {
+		return fmt.Errorf("archiving previous version: %w", err)
+	}
+	if err := f.renameWithRetry(tempName, name); err != nil {
+		if rerr := f.restoreLatestVersion(name); rerr != nil {
+			return fmt.Errorf("moving file into place: %w; restoring the previous version failed, it is in the versions folder: %v", err, rerr)
+		}
+		return fmt.Errorf("moving file into place: %w", err)
+	}
+	return nil
+}
+
+// checkNotInUse fails if the file cannot be moved right now, typically
+// because another program (e.g. a CAD application) has it open.
+func (f *sendOnlyFolder) checkNotInUse(name string) error {
+	probe := fs.TempNameWithPrefix(name, proposalLockCheckPrefix)
+	if err := f.mtimefs.Rename(name, probe); err != nil {
+		return errInUse(err)
+	}
+	if err := f.renameWithRetry(probe, name); err != nil {
+		return fmt.Errorf("the file was temporarily renamed to %s and could not be renamed back: %w", probe, err)
+	}
+	return nil
+}
+
+func errInUse(err error) error {
+	return fmt.Errorf("the current file cannot be replaced, is it open in another program? Close it and try again (%w)", err)
+}
+
+// renameWithRetry retries a failing rename for a few seconds, as virus
+// scanners and indexers tend to hold freshly written files briefly.
+func (f *sendOnlyFolder) renameWithRetry(from, to string) error {
+	var err error
+	for i := range proposalRenameAttempts {
+		if i > 0 {
+			time.Sleep(proposalRenameRetryPause)
+		}
+		if err = f.mtimefs.Rename(from, to); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+// restoreLatestVersion puts back the most recently archived version of
+// name.
+func (f *sendOnlyFolder) restoreLatestVersion(name string) error {
+	versions, err := f.proposalVersioner.GetVersions()
+	if err != nil {
+		return err
+	}
+	vs := versions[name]
+	if len(vs) == 0 {
+		vs = versions[filepath.ToSlash(name)]
+	}
+	if len(vs) == 0 {
+		return errors.New("no archived version found")
+	}
+	latest := vs[0].VersionTime
+	for _, v := range vs[1:] {
+		if v.VersionTime.After(latest) {
+			latest = v.VersionTime
+		}
+	}
+	return f.proposalVersioner.Restore(name, latest)
 }
 
 func (f *sendOnlyFolder) archiveOrRemove(name string) error {
