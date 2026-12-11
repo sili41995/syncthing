@@ -462,6 +462,7 @@
     "The following unexpected items were found.": "Знайдено такі неочікувані елементи.",
     "The interval must be a positive number of seconds.": "Інтервал має бути додатним числом у секундах.",
     "The interval, in seconds, for running cleanup in the versions directory. Zero to disable periodic cleaning.": "Інтервал у секундах для запуску очищення в каталозі версій. Нуль для вимкнення періодичного очищення.",
+    "The item is downloaded from the proposing device, which can take several minutes over a slow connection. You can close this dialog, the download continues.": "Елемент завантажується з пристрою, що його запропонував; при повільному з’єднанні це може тривати кілька хвилин. Вікно можна закрити, завантаження продовжиться.",
     "The maximum age must be a number and cannot be blank.": "Максимальний вік має бути числом і не може бути порожнім.",
     "The maximum time to keep a version (in days, set to 0 to keep versions forever).": "Максимальний час зберігання версії (в днях, встановіть 0, щоб зберігати версії назавжди).",
     "The number of connections must be a non-negative number.": "Кількість з’єднань має бути невід’ємним числом.",

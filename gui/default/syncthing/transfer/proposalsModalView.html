@@ -24,12 +24,18 @@
         <td><span ng-hide="p.type == 'DIRECTORY' || p.deleted">{{p.size | binary}}B</span></td>
         <td>{{p.modified | date:'yyyy-MM-dd HH:mm:ss'}}</td>
         <td class="text-right">
-          <button type="button" class="btn btn-primary btn-xs" ng-click="acceptProposal(p)" ng-disabled="p._busy">
-            <span class="fas" ng-class="p._busy ? 'fa-spinner fa-spin' : 'fa-check'"></span>&nbsp;<span translate>Accept</span>
+          <button type="button" class="btn btn-primary btn-xs" ng-click="acceptProposal(p)" ng-if="!isAccepting(p)">
+            <span class="fas fa-check"></span>&nbsp;<span translate>Accept</span>
           </button>
+          <span ng-if="isAccepting(p)" class="text-info" style="white-space: nowrap">
+            <span class="fas fa-spinner fa-spin"></span>&nbsp;<span translate>Downloading</span>&nbsp;<span ng-if="p.accepting && !p.deleted">{{p.progress}}%</span>
+          </span>
         </td>
       </tr>
     </table>
+    <p class="text-info" ng-if="anyAccepting()">
+      <span class="fas fa-info-circle"></span>&nbsp;<span translate>The item is downloaded from the proposing device, which can take several minutes over a slow connection. You can close this dialog, the download continues.</span>
+    </p>
   </div>
   <div class="modal-footer">
     <button type="button" class="btn btn-default btn-sm" data-dismiss="modal">

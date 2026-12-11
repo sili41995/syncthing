@@ -1155,6 +1155,10 @@ type RemoteProposal struct {
 	Size     int64                 `json:"size"`
 	Modified time.Time             `json:"modified"`
 	Deleted  bool                  `json:"deleted"`
+	// Accepting is set while the proposal is being accepted; Progress is
+	// then the percentage downloaded so far.
+	Accepting bool `json:"accepting"`
+	Progress  int  `json:"progress"`
 }
 
 // RemoteProposals lists the changes remote devices have proposed for a
@@ -1162,6 +1166,7 @@ type RemoteProposal struct {
 func (m *model) RemoteProposals(folder string) ([]RemoteProposal, error) {
 	m.mut.RLock()
 	cfg, ok := m.folderCfgs[folder]
+	runner, _ := m.folderRunners.Get(folder)
 	m.mut.RUnlock()
 	if !ok {
 		return nil, ErrFolderMissing
@@ -1169,6 +1174,7 @@ func (m *model) RemoteProposals(folder string) ([]RemoteProposal, error) {
 	if cfg.Type != config.FolderTypeSendOnly {
 		return nil, nil
 	}
+	sf, _ := runner.(*sendOnlyFolder)
 
 	var res []RemoteProposal
 	it, errFn := m.sdb.AllRemoteProposals(folder)
@@ -1195,7 +1201,7 @@ func (m *model) RemoteProposals(folder string) ([]RemoteProposal, error) {
 				continue
 			}
 		}
-		res = append(res, RemoteProposal{
+		rp := RemoteProposal{
 			Device:   p.Device,
 			Name:     p.Name,
 			Type:     p.Type,
@@ -1203,7 +1209,17 @@ func (m *model) RemoteProposals(folder string) ([]RemoteProposal, error) {
 			Size:     p.Size,
 			Modified: p.ModTime(),
 			Deleted:  p.Deleted,
-		})
+		}
+		if sf != nil {
+			if done, total, busy := sf.AcceptProgress(p.Device, p.Name); busy {
+				rp.Accepting = true
+				rp.Progress = 100
+				if total > 0 {
+					rp.Progress = int(done * 100 / total)
+				}
+			}
+		}
+		res = append(res, rp)
 	}
 	if err := errFn(); err != nil {
 		return nil, err

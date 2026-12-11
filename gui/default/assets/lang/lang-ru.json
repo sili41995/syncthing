@@ -460,6 +460,7 @@
     "The following unexpected items were found.": "Были найдены следующие объекты.",
     "The interval must be a positive number of seconds.": "Интервал секунд должен быть положительным.",
     "The interval, in seconds, for running cleanup in the versions directory. Zero to disable periodic cleaning.": "Интервал в секундах для запуска очистки в каталоге версий. Ноль, чтобы отключить периодическую очистку.",
+    "The item is downloaded from the proposing device, which can take several minutes over a slow connection. You can close this dialog, the download continues.": "Элемент загружается с предложившего его устройства; при медленном соединении это может занять несколько минут. Окно можно закрыть, загрузка продолжится.",
     "The maximum age must be a number and cannot be blank.": "Максимальный срок должен быть числом и не может быть пустым.",
     "The maximum time to keep a version (in days, set to 0 to keep versions forever).": "Максимальный срок хранения версии в днях (0 — бесконечно).",
     "The number of connections must be a non-negative number.": "Количество соединений должно быть неотрицательным.",
