@@ -112,6 +112,7 @@ type Model interface {
 	ProposeLocalChanges(folder string, names []string, propose bool) error
 	RemoteProposals(folder string) ([]RemoteProposal, error)
 	AcceptRemoteProposal(ctx context.Context, folder string, device protocol.DeviceID, name string) error
+	RejectRemoteProposal(folder string, device protocol.DeviceID, name string) error
 	FolderProgressBytesCompleted(folder string) int64
 
 	CurrentFolderFile(folder string, file string) (protocol.FileInfo, bool, error)
@@ -1230,21 +1231,41 @@ func (m *model) RemoteProposals(folder string) ([]RemoteProposal, error) {
 // AcceptRemoteProposal applies the change proposed by the given device to
 // the item in our send only folder and announces it as our own.
 func (m *model) AcceptRemoteProposal(ctx context.Context, folder string, device protocol.DeviceID, name string) error {
+	sf, err := m.proposalFolder(folder, device)
+	if err != nil {
+		return err
+	}
+	return sf.AcceptProposal(ctx, device, name)
+}
+
+// RejectRemoteProposal removes the change proposed by the given device from
+// the list of proposals for our send only folder.
+func (m *model) RejectRemoteProposal(folder string, device protocol.DeviceID, name string) error {
+	sf, err := m.proposalFolder(folder, device)
+	if err != nil {
+		return err
+	}
+	return sf.RejectProposal(context.TODO(), device, name)
+}
+
+// proposalFolder returns the running send only folder that can have
+// proposals by the given device.
+func (m *model) proposalFolder(folder string, device protocol.DeviceID) (*sendOnlyFolder, error) {
 	m.mut.RLock()
 	runner, ok := m.folderRunners.Get(folder)
 	cfg, cfgOk := m.folderCfgs[folder]
 	m.mut.RUnlock()
 	if !ok || !cfgOk {
-		return ErrFolderMissing
+		return nil, ErrFolderMissing
 	}
 	sf, ok := runner.(*sendOnlyFolder)
 	if !ok {
-		return ErrProposalsUnsupported
+		return nil, ErrProposalsUnsupported
 	}
 	if !cfg.SharedWith(device) {
-		return fmt.Errorf("folder is not shared with device %s", device.Short())
+		return nil, fmt.Errorf("folder is not shared with device %s", device.Short())
 	}
-	return sf.AcceptProposal(ctx, device, name)
+	return sf, nil
 }
 
 type pager struct {

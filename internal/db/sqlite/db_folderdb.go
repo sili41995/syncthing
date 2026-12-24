@@ -244,6 +244,17 @@ func (s *DB) AllRemoteProposals(folder string) (iter.Seq[db.RemoteFileMetadata],
 	return fdb.AllRemoteProposals()
 }
 
+func (s *DB) DismissRemoteProposal(folder string, device protocol.DeviceID, name string, remoteSeq int64) (bool, error) {
+	fdb, err := s.getFolderDB(folder, false)
+	if errors.Is(err, errNoSuchFolder) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return fdb.DismissRemoteProposal(device, name, remoteSeq)
+}
+
 func (s *DB) AllNeededGlobalFiles(folder string, device protocol.DeviceID, order config.PullOrder, limit, offset int) (iter.Seq[protocol.FileInfo], func() error) {
 	fdb, err := s.getFolderDB(folder, false)
 	if errors.Is(err, errNoSuchFolder) {

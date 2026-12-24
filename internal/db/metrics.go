@@ -73,6 +73,11 @@ func (m metricsDB) AllRemoteProposals(folder string) (iter.Seq[RemoteFileMetadat
 	return m.DB.AllRemoteProposals(folder)
 }
 
+func (m metricsDB) DismissRemoteProposal(folder string, device protocol.DeviceID, name string, remoteSeq int64) (bool, error) {
+	defer m.account(folder, "DismissRemoteProposal")()
+	return m.DB.DismissRemoteProposal(folder, device, name, remoteSeq)
+}
+
 func (m metricsDB) AllGlobalFiles(folder string) (iter.Seq[FileMetadata], func() error) {
 	defer m.account(folder, "AllGlobalFiles")()
 	return m.DB.AllGlobalFiles(folder)

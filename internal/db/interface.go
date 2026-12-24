@@ -75,6 +75,11 @@ type DB interface {
 	// AllRemoteProposals returns the receive only changes that remote
 	// devices have proposed to us (see protocol.ProposalVersion).
 	AllRemoteProposals(folder string) (iter.Seq[RemoteFileMetadata], func() error)
+	// DismissRemoteProposal turns the proposal with the given remote
+	// sequence number into a regular receive only change of that device,
+	// which nobody cares about. It returns false if there is no such
+	// proposal (any more).
+	DismissRemoteProposal(folder string, device protocol.DeviceID, name string, remoteSeq int64) (bool, error)
 
 	// Block index management
 	DropBlockIndex(folder string) error

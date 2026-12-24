@@ -501,6 +501,19 @@ type Model struct {
 		result1 db.Counts
 		result2 error
 	}
+	RejectRemoteProposalStub        func(string, protocol.DeviceID, string) error
+	rejectRemoteProposalMutex       sync.RWMutex
+	rejectRemoteProposalArgsForCall []struct {
+		arg1 string
+		arg2 protocol.DeviceID
+		arg3 string
+	}
+	rejectRemoteProposalReturns struct {
+		result1 error
+	}
+	rejectRemoteProposalReturnsOnCall map[int]struct {
+		result1 error
+	}
 	RemoteNeedFolderFilesStub        func(string, protocol.DeviceID, int, int) ([]protocol.FileInfo, error)
 	remoteNeedFolderFilesMutex       sync.RWMutex
 	remoteNeedFolderFilesArgsForCall []struct {
@@ -3037,6 +3050,69 @@ func (fake *Model) ReceiveOnlySizeReturnsOnCall(i int, result1 db.Counts, result
 		result1 db.Counts
 		result2 error
 	}{result1, result2}
+}
+
+func (fake *Model) RejectRemoteProposal(arg1 string, arg2 protocol.DeviceID, arg3 string) error {
+	fake.rejectRemoteProposalMutex.Lock()
+	ret, specificReturn := fake.rejectRemoteProposalReturnsOnCall[len(fake.rejectRemoteProposalArgsForCall)]
+	fake.rejectRemoteProposalArgsForCall = append(fake.rejectRemoteProposalArgsForCall, struct {
+		arg1 string
+		arg2 protocol.DeviceID
+		arg3 string
+	}{arg1, arg2, arg3})
+	stub := fake.RejectRemoteProposalStub
+	fakeReturns := fake.rejectRemoteProposalReturns
+	fake.recordInvocation("RejectRemoteProposal", []interface{}{arg1, arg2, arg3})
+	fake.rejectRemoteProposalMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *Model) RejectRemoteProposalCallCount() int {
+	fake.rejectRemoteProposalMutex.RLock()
+	defer fake.rejectRemoteProposalMutex.RUnlock()
+	return len(fake.rejectRemoteProposalArgsForCall)
+}
+
+func (fake *Model) RejectRemoteProposalCalls(stub func(string, protocol.DeviceID, string) error) {
+	fake.rejectRemoteProposalMutex.Lock()
+	defer fake.rejectRemoteProposalMutex.Unlock()
+	fake.RejectRemoteProposalStub = stub
+}
+
+func (fake *Model) RejectRemoteProposalArgsForCall(i int) (string, protocol.DeviceID, string) {
+	fake.rejectRemoteProposalMutex.RLock()
+	defer fake.rejectRemoteProposalMutex.RUnlock()
+	argsForCall := fake.rejectRemoteProposalArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+}
+
+func (fake *Model) RejectRemoteProposalReturns(result1 error) {
+	fake.rejectRemoteProposalMutex.Lock()
+	defer fake.rejectRemoteProposalMutex.Unlock()
+	fake.RejectRemoteProposalStub = nil
+	fake.rejectRemoteProposalReturns = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *Model) RejectRemoteProposalReturnsOnCall(i int, result1 error) {
+	fake.rejectRemoteProposalMutex.Lock()
+	defer fake.rejectRemoteProposalMutex.Unlock()
+	fake.RejectRemoteProposalStub = nil
+	if fake.rejectRemoteProposalReturnsOnCall == nil {
+		fake.rejectRemoteProposalReturnsOnCall = make(map[int]struct {
+			result1 error
+		})
+	}
+	fake.rejectRemoteProposalReturnsOnCall[i] = struct {
+		result1 error
+	}{result1}
 }
 
 func (fake *Model) RemoteNeedFolderFiles(arg1 string, arg2 protocol.DeviceID, arg3 int, arg4 int) ([]protocol.FileInfo, error) {

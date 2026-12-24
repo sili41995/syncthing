@@ -610,6 +610,22 @@ func (b *scanBatch) Remove(item string) {
 	b.toRemove = append(b.toRemove, item)
 }
 
+// forgetReceiveOnlyDeleted stops tracking a deleted receive-only item that
+// no other device has. Other devices are not told when an item is removed
+// from our database, which is fine as they ignore receive-only changes. A
+// proposed one however would be offered to their users forever, so that is
+// announced as a regular deletion. As when reverting, the empty version
+// makes it strictly older than anything else.
+func (b *scanBatch) forgetReceiveOnlyDeleted(fi protocol.FileInfo, proposed bool) {
+	if !proposed {
+		b.Remove(fi.Name)
+		return
+	}
+	fi.LocalFlags = 0
+	fi.Version = protocol.Vector{}
+	b.updateBatch.Append(fi)
+}
+
 func (b *scanBatch) flushToRemove() error {
 	if len(b.toRemove) > 0 {
 		if err := b.f.db.DropFilesNamed(b.f.folderID, protocol.LocalDeviceID, b.toRemove); err != nil {
@@ -663,7 +679,7 @@ func (b *scanBatch) Update(fi protocol.FileInfo) (bool, error) {
 		case err != nil:
 			return false, err
 		case ok && gf.IsReceiveOnlyChanged():
-			b.Remove(fi.Name)
+			b.forgetReceiveOnlyDeleted(fi, gf.IsProposed())
 			b.f.sl.Debug("Deleting deleted receive-only local-changed file", slogutil.FilePath(fi.Name))
 			return true, nil
 		}
@@ -861,7 +877,7 @@ outer:
 					case !ok:
 					case gf.IsReceiveOnlyChanged():
 						f.sl.DebugContext(ctx, "Removing deleted receive-only item that is globally receive-only from db", slogutil.FilePath(fi.Name))
-						batch.Remove(fi.Name)
+						batch.forgetReceiveOnlyDeleted(fi, fi.IsProposed())
 						changes++
 					case gf.IsDeleted():
 						// Our item is deleted and the global item is deleted too. We just

@@ -3,6 +3,7 @@
     <p>
       <span translate>Devices that have this folder as "Receive Only" propose the following local changes.</span>
       <span translate>Accepting downloads the item from that device and sends it to everyone as your own change. The current version is kept if file versioning is enabled.</span>
+      <span translate>Rejecting removes the item from this list only. Nothing changes on the proposing device, where it can be proposed again.</span>
     </p>
     <div class="alert alert-danger" ng-if="proposals.error">{{proposals.error}}</div>
     <table class="table table-striped">
@@ -23,9 +24,12 @@
         <td>{{friendlyNameFromID(p.device)}}</td>
         <td><span ng-hide="p.type == 'DIRECTORY' || p.deleted">{{p.size | binary}}B</span></td>
         <td>{{p.modified | date:'yyyy-MM-dd HH:mm:ss'}}</td>
-        <td class="text-right">
-          <button type="button" class="btn btn-primary btn-xs" ng-click="acceptProposal(p)" ng-if="!isAccepting(p)">
+        <td class="text-right" style="white-space: nowrap">
+          <button type="button" class="btn btn-primary btn-xs" ng-click="acceptProposal(p)" ng-if="!isAccepting(p)" ng-disabled="isRejecting(p)">
             <span class="fas fa-check"></span>&nbsp;<span translate>Accept</span>
+          </button>
+          <button type="button" class="btn btn-default btn-xs" ng-click="rejectProposal(p)" ng-if="!isAccepting(p)" ng-disabled="isRejecting(p)">
+            <span class="fas fa-times"></span>&nbsp;<span translate>Reject</span>
           </button>
           <span ng-if="isAccepting(p)" class="text-info" style="white-space: nowrap">
             <span class="fas fa-spinner fa-spin"></span>&nbsp;<span translate>Downloading</span>&nbsp;<span ng-if="p.accepting && !p.deleted">{{p.progress}}%</span>

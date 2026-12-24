@@ -14,6 +14,7 @@ import (
 	"iter"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -650,6 +651,102 @@ func TestDropFilesNamed(t *testing.T) {
 	if _, ok, err := db.GetDeviceFile(folderID, protocol.LocalDeviceID, "test2"); err != nil || !ok {
 		t.Log(err, ok)
 		t.Error("expected to exist")
+	}
+}
+
+func TestDismissRemoteProposal(t *testing.T) {
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	const folderID = "test"
+	dev := protocol.DeviceID{42}
+
+	var files []protocol.FileInfo
+	for i, name := range []string{"test1", "test2", "test3"} {
+		f := genFile(name, i+1, i+1)
+		f.LocalFlags = protocol.FlagLocalRemoteInvalid
+		f.Version = protocol.ProposalVersion()
+		files = append(files, f)
+	}
+	if err := db.Update(folderID, dev, files); err != nil {
+		t.Fatal(err)
+	}
+
+	proposals := func() []string {
+		t.Helper()
+		var names []string
+		it, errFn := db.AllRemoteProposals(folderID)
+		for p := range it {
+			names = append(names, p.Name)
+		}
+		if err := errFn(); err != nil {
+			t.Fatal(err)
+		}
+		return names
+	}
+	if names := proposals(); !slices.Equal(names, []string{"test1", "test2", "test3"}) {
+		t.Fatalf("unexpected proposals %q", names)
+	}
+
+	// Something that isn't the current proposal
+
+	for _, tc := range []struct {
+		device protocol.DeviceID
+		name   string
+		seq    int64
+	}{
+		{dev, "test1", 2},
+		{dev, "test4", 1},
+		{protocol.DeviceID{43}, "test1", 1},
+		{protocol.LocalDeviceID, "test1", 1},
+	} {
+		if ok, err := db.DismissRemoteProposal(folderID, tc.device, tc.name, tc.seq); err != nil || ok {
+			t.Errorf("%v: expected nothing to happen, got %v, %v", tc, ok, err)
+		}
+	}
+	if ok, err := db.DismissRemoteProposal("nonexistent", dev, "test1", 1); err != nil || ok {
+		t.Errorf("expected nothing to happen, got %v, %v", ok, err)
+	}
+
+	before, err := db.CountLocal(folderID, dev)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if ok, err := db.DismissRemoteProposal(folderID, dev, "test1", 1); err != nil || !ok {
+		t.Fatalf("expected the proposal to be dismissed, got %v, %v", ok, err)
+	}
+	if ok, err := db.DismissRemoteProposal(folderID, dev, "test1", 1); err != nil || ok {
+		t.Errorf("expected nothing to happen the second time, got %v, %v", ok, err)
+	}
+	if names := proposals(); !slices.Equal(names, []string{"test2", "test3"}) {
+		t.Errorf("unexpected proposals %q", names)
+	}
+
+	// The item is otherwise unchanged
+
+	fi, ok, err := db.GetDeviceFile(folderID, dev, "test1")
+	if err != nil || !ok {
+		t.Fatal("expected the item to exist", ok, err)
+	}
+	if fi.IsRemoteProposal() || !fi.Version.IsEmpty() || !fi.IsInvalid() {
+		t.Errorf("expected a regular receive only change, got %v", fi)
+	}
+	if fi.Sequence != 1 || !fi.BlocksEqual(files[0]) || fi.Size != files[0].Size {
+		t.Errorf("expected the rest to be unchanged, got %v", fi)
+	}
+	if after, err := db.CountLocal(folderID, dev); err != nil || after != before {
+		t.Errorf("expected counts %v, got %v (%v)", before, after, err)
+	}
+	if seq, err := db.GetDeviceSequence(folderID, dev); err != nil || seq != 3 {
+		t.Errorf("expected the sequence to remain 3, got %d (%v)", seq, err)
 	}
 }
 

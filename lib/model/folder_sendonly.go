@@ -154,6 +154,11 @@ func (f *sendOnlyFolder) override(ctx context.Context) error {
 	return batch.Flush()
 }
 
+// ErrProposalGone is returned when accepting a proposal that the proposing
+// device can't provide any more, as the item was removed or changed there.
+// The proposal is dismissed.
+var ErrProposalGone = errors.New("the proposed version no longer exists on the proposing device, the proposal was removed")
+
 var (
 	errNoSuchProposal        = errors.New("no such proposal (it was withdrawn or changed)")
 	errProposalBeingAccepted = errors.New("this proposal is already being accepted, please wait")
@@ -240,6 +245,16 @@ func (f *sendOnlyFolder) AcceptProposal(ctx context.Context, device protocol.Dev
 	if !prop.IsDeleted() && prop.Type == protocol.FileInfoTypeFile {
 		// Download outside of the folder loop, this may take a while.
 		tempName, err = f.downloadProposal(ctx, device, prop, job)
+		if errors.Is(err, protocol.ErrNoSuchFile) {
+			// The item was removed or changed since. The device tells us
+			// about that eventually, unless it runs an older version that
+			// forgets about removed items silently. Either way this
+			// proposal can never be accepted.
+			if err := f.dismissProposal(ctx, device, prop); err != nil {
+				return err
+			}
+			return ErrProposalGone
+		}
 		if err != nil {
 			return err
 		}
@@ -274,6 +289,31 @@ func (f *sendOnlyFolder) AcceptProposal(ctx context.Context, device protocol.Dev
 	return err
 }
 
+// RejectProposal makes us forget about the given proposal. Nothing changes
+// on disk or on the proposing device, whose user can propose the item again.
+func (f *sendOnlyFolder) RejectProposal(ctx context.Context, device protocol.DeviceID, name string) error {
+	prop, err := f.getProposal(device, name)
+	if err != nil {
+		return err
+	}
+	if _, _, busy := f.AcceptProgress(device, prop.Name); busy {
+		return errProposalBeingAccepted
+	}
+	return f.dismissProposal(ctx, device, prop)
+}
+
+func (f *sendOnlyFolder) dismissProposal(ctx context.Context, device protocol.DeviceID, prop protocol.FileInfo) error {
+	ok, err := f.db.DismissRemoteProposal(f.folderID, device, prop.Name, prop.Sequence)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errNoSuchProposal
+	}
+	f.sl.InfoContext(ctx, "Dismissed proposed change", slogutil.FilePath(prop.Name), "device", device.Short())
+	return nil
+}
+
 func (f *sendOnlyFolder) getProposal(device protocol.DeviceID, name string) (protocol.FileInfo, error) {
 	name, err := fs.Canonicalize(name)
 	if err != nil {
@@ -294,8 +334,29 @@ func (f *sendOnlyFolder) getProposal(device protocol.DeviceID, name string) (pro
 // Several blocks are requested at once, as latency (e.g. over a relay)
 // otherwise dominates.
 func (f *sendOnlyFolder) downloadProposal(ctx context.Context, device protocol.DeviceID, prop protocol.FileInfo, job *proposalJob) (string, error) {
-	if dir := filepath.Dir(prop.Name); dir != "." {
-		if err := f.mtimefs.MkdirAll(dir, 0o777); err != nil {
+	ok := false
+
+	// Missing parent directories, innermost first. When failing they are
+	// removed again (if still empty), or they would be sent to everyone.
+	var newDirs []string
+	for dir := filepath.Dir(prop.Name); dir != "."; dir = filepath.Dir(dir) {
+		if _, err := f.mtimefs.Lstat(dir); !fs.IsNotExist(err) {
+			break
+		}
+		newDirs = append(newDirs, dir)
+	}
+	if len(newDirs) > 0 {
+		defer func() {
+			if ok {
+				return
+			}
+			for _, dir := range newDirs {
+				if err := f.mtimefs.Remove(dir); err != nil {
+					return
+				}
+			}
+		}()
+		if err := f.mtimefs.MkdirAll(newDirs[0], 0o777); err != nil {
 			return "", fmt.Errorf("creating parent directory: %w", err)
 		}
 	}
@@ -304,7 +365,6 @@ func (f *sendOnlyFolder) downloadProposal(ctx context.Context, device protocol.D
 	if err != nil {
 		return "", fmt.Errorf("creating temporary file: %w", err)
 	}
-	ok := false
 	defer func() {
 		fd.Close()
 		if !ok {

@@ -9,12 +9,15 @@ package sqlite
 import (
 	"cmp"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/syncthing/syncthing/internal/db"
+	"github.com/syncthing/syncthing/internal/gen/bep"
 	"github.com/syncthing/syncthing/internal/gen/dbproto"
 	"github.com/syncthing/syncthing/internal/itererr"
 	"github.com/syncthing/syncthing/internal/slogutil"
@@ -305,6 +308,77 @@ func (s *folderDB) DropFilesNamed(device protocol.DeviceID, names []string) erro
 	}
 
 	return wrap(tx.Commit())
+}
+
+// DismissRemoteProposal replaces the version of the proposed item, which
+// marks it as a proposal, by the equivalent empty version. The entry is
+// updated in place: inserting it again would reset the device's sequence to
+// that of the item, and removing it would make the device appear to lack
+// the item altogether.
+func (s *folderDB) DismissRemoteProposal(device protocol.DeviceID, name string, remoteSeq int64) (bool, error) {
+	name = osutil.NormalizedFilename(name)
+
+	s.updateLock.Lock()
+	defer s.updateLock.Unlock()
+
+	tx, err := s.sql.BeginTxx(context.Background(), nil)
+	if err != nil {
+		return false, wrap(err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+	txp := &txPreparedStmts{Tx: tx}
+
+	marker := protocol.ProposalVersion()
+	var row struct {
+		Sequence   int64
+		FiProtobuf []byte
+	}
+	err = tx.Get(&row, `
+		SELECT f.sequence, fi.fiprotobuf FROM files f
+		INNER JOIN fileinfos fi ON fi.sequence = f.sequence
+		INNER JOIN file_names n ON n.idx = f.name_idx
+		INNER JOIN file_versions v ON v.idx = f.version_idx
+		INNER JOIN devices d ON d.idx = f.device_idx
+		WHERE d.device_id = ? AND n.name = ? AND f.remote_sequence = ? AND v.version = ?
+	`, device.String(), name, remoteSeq, marker.String())
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, wrap(err)
+	}
+
+	var fi bep.FileInfo
+	if err := proto.Unmarshal(row.FiProtobuf, &fi); err != nil {
+		return false, wrap(err, "unmarshal fileinfo")
+	}
+	version := protocol.Vector{}
+	fi.Version = version.ToWire()
+	bs, err := proto.Marshal(&fi)
+	if err != nil {
+		return false, wrap(err, "marshal fileinfo")
+	}
+
+	var versionIdx int64
+	if err := tx.Get(&versionIdx, `
+		INSERT INTO file_versions (version)
+		VALUES (?)
+		ON CONFLICT(version) DO UPDATE
+			SET version = excluded.version
+		RETURNING idx
+	`, version.String()); err != nil {
+		return false, wrap(err, "insert version")
+	}
+	if _, err := tx.Exec(`UPDATE files SET version_idx = ? WHERE sequence = ?`, versionIdx, row.Sequence); err != nil {
+		return false, wrap(err, "update file")
+	}
+	if _, err := tx.Exec(`UPDATE fileinfos SET fiprotobuf = ? WHERE sequence = ?`, bs, row.Sequence); err != nil {
+		return false, wrap(err, "update fileinfo")
+	}
+	if err := s.recalcGlobalForFile(txp, name); err != nil {
+		return false, wrap(err)
+	}
+	return true, wrap(tx.Commit())
 }
 
 func (s *folderDB) blockIndexEmpty() (bool, error) {

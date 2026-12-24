@@ -293,6 +293,7 @@ func (s *service) Serve(ctx context.Context) error {
 	restMux.HandlerFunc(http.MethodPost, "/rest/db/revert", s.postDBRevert)                      // folder
 	restMux.HandlerFunc(http.MethodPost, "/rest/db/propose", s.postDBPropose)                    // folder <body>
 	restMux.HandlerFunc(http.MethodPost, "/rest/db/acceptproposal", s.postDBAcceptProposal)      // folder device file
+	restMux.HandlerFunc(http.MethodPost, "/rest/db/rejectproposal", s.postDBRejectProposal)      // folder device file
 	restMux.HandlerFunc(http.MethodPost, "/rest/db/scan", s.postDBScan)                          // folder [sub...] [delay]
 	restMux.HandlerFunc(http.MethodPost, "/rest/folder/versions", s.postFolderVersionsRestore)   // folder <body>
 	restMux.HandlerFunc(http.MethodPost, "/rest/system/error", s.postSystemError)                // <body>
@@ -865,7 +866,27 @@ func (s *service) postDBAcceptProposal(w http.ResponseWriter, r *http.Request) {
 	// Not cancelled when the browser goes away (e.g. a page reload): the
 	// download continues and the result shows up in the proposals list.
 	ctx := context.WithoutCancel(r.Context())
-	if err := s.model.AcceptRemoteProposal(ctx, qs.Get("folder"), device, qs.Get("file")); err != nil {
+	err = s.model.AcceptRemoteProposal(ctx, qs.Get("folder"), device, qs.Get("file"))
+	if errors.Is(err, model.ErrProposalGone) {
+		http.Error(w, err.Error(), http.StatusGone)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+}
+
+// postDBRejectProposal removes a change proposed by a remote device from
+// the list of proposals for a send only folder.
+func (s *service) postDBRejectProposal(w http.ResponseWriter, r *http.Request) {
+	qs := r.URL.Query()
+	device, err := protocol.DeviceIDFromString(qs.Get("device"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.model.RejectRemoteProposal(qs.Get("folder"), device, qs.Get("file")); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

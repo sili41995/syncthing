@@ -3380,14 +3380,48 @@ angular.module('syncthing.core')
                     $scope.proposals.error = undefined;
                 }
                 refreshProposals(folder);
-            }).error(function (err) {
+            }).error(function (err, status) {
                 delete acceptPending[key];
+                if (status === 410) {
+                    err = $translate.instant('The proposed version no longer exists on the proposing device. The proposal was removed.');
+                }
                 if ($scope.proposals.folder === folder) {
                     $scope.proposals.error = p.name + ': ' + err;
                 }
                 refreshProposals(folder);
             });
             $timeout(pollAcceptProgress, 2000);
+        };
+
+        // Rejects started from this page that have not answered yet, by
+        // device/name.
+        var rejectPending = {};
+
+        $scope.isRejecting = function (p) {
+            return !!rejectPending[p.device + '/' + p.name];
+        };
+
+        $scope.rejectProposal = function (p) {
+            var folder = $scope.proposals.folder;
+            var key = p.device + '/' + p.name;
+            if ($scope.isAccepting(p) || $scope.isRejecting(p)) {
+                return;
+            }
+            rejectPending[key] = true;
+            $scope.proposals.error = undefined;
+            var url = urlbase + '/db/rejectproposal?folder=' + encodeURIComponent(folder);
+            url += '&device=' + encodeURIComponent(p.device);
+            url += '&file=' + encodeURIComponent(p.name);
+            $http.post(url).success(function () {
+                delete rejectPending[key];
+                refreshProposals(folder);
+            }).error(function (err) {
+                delete rejectPending[key];
+                if ($scope.proposals.folder === folder) {
+                    $scope.proposals.error = p.name + ': ' + err;
+                }
+                refreshProposals(folder);
+            });
         };
 
         $scope.proposeLocalChanged = function (file, propose) {
